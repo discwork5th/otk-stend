@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Интерактивный стенд направления «Управление в технических системах»: пост контроля качества и мини-игры.">
+<title>Пост контроля качества</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@600;800&display=swap">
+<style>
+body{margin:0}[hidden]{display:none!important}img{max-width:100%}
+.conn .seg{display:none}
+/* Пульт оператора ОТК: шапка с маркировкой линии, сцена во всю ширину, под ней полоса показателей, ниже данные и управление.
+   Одна тёмная тема на всех устройствах. Голубой = данные датчика, янтарный = действие оператора, зелёный/красный = вердикт. */
+:root{
+  --bg:#0E1115;--panel:#161A20;--panel2:#1E232B;--raise:#262C35;--line:#2B323C;--ink:#EDF1F5;--mut:#8A94A2;
+  --acc:#4CC2F1;--hi:#F4A93A;--hi-ink:#1C1404;--ok:#3DD68C;--bad:#FF6457;--warn:#F4A93A;
+  --belt:#07090C;--belt2:#232A33;--kraft:#C99A5B;--kraftd:#8A6230;--steel:#4F5B69;
+  --lamp-r:#FF5A4D;--lamp-y:#FFC53D;--lamp-g:#3DDC84;
+  --f-display:"Unbounded","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --f-body:"Golos Text","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --f-mono:"JetBrains Mono","Cascadia Mono","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:14px;color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding-block:0 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+
+/* Шапка: маркировка поста, вкладки, связь с платой */
+.top{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px 24px;padding-block:18px 14px;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;border-radius:3px;
+  background:repeating-linear-gradient(-45deg,var(--hi) 0 10px,#191B1F 10px 20px);opacity:.85}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand .mark{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:var(--hi);color:var(--hi-ink);font:800 13px/1 var(--f-display);letter-spacing:.02em}
+.brand b{display:block;font:800 clamp(17px,2.2vw,22px)/1.1 var(--f-display);letter-spacing:-.01em}
+.brand div span{display:block;font-size:13px;color:var(--mut)}
+.tabs{justify-self:center;display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:8px 18px;border-radius:9px;color:var(--mut);font-weight:600}
+.tabs button[aria-selected="true"]{background:var(--raise);color:var(--ink);box-shadow:inset 0 -2px 0 var(--hi)}
+.conn{display:flex;align-items:center;gap:10px;justify-self:end;flex-wrap:wrap;justify-content:flex-end}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:7px;color:var(--mut);font-size:13px;font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);white-space:nowrap}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px rgba(255,255,255,.04)}
+@media(max-width:860px){.top{grid-template-columns:1fr auto}.tabs{grid-column:1/-1;grid-row:2;justify-self:stretch}.tabs button{flex:1}}
+@media(max-width:520px){.conn .pill span{display:none}.brand div span{display:none}.brand .mark{width:38px;height:38px;font-size:11px}}
+
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+.bar input{flex:1;min-width:180px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-family:var(--f-mono);font-size:13px}
+.bar.err{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));justify-content:space-between}
+.bar.err span{color:var(--bad);flex:1;min-width:0}
+
+.view{display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.panel h2{font:600 12px/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.scroll{overflow-x:auto}
+
+/* Сцена и полоса показателей */
+.stage{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--panel)}
+.stage-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
+.stage-head b{color:var(--ink);font-weight:600}
+.stage-head .tag{font:600 11px/1 var(--f-mono);letter-spacing:.08em;padding:5px 8px;border-radius:6px;background:var(--panel2);color:var(--acc)}
+#scene{display:block;width:100%;aspect-ratio:1000/380;background:linear-gradient(var(--panel),var(--panel2))}
+.kpis{display:grid;grid-template-columns:minmax(210px,1.3fr) repeat(4,minmax(0,1fr)) auto;border-top:1px solid var(--line)}
+.kpis>div{padding:14px 16px;border-left:1px solid var(--line);min-width:0;display:flex;flex-direction:column;justify-content:center}
+.kpis>div:first-child{border-left:0}
+.kpis b{font:600 clamp(24px,2.8vw,34px)/1.05 var(--f-mono);font-variant-numeric:tabular-nums}
+.kpis span{font-size:12px;color:var(--mut);margin-top:4px}
+@media(max-width:980px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.kpis .vcell{grid-column:1/-1;border-bottom:1px solid var(--line)}.kpis .tcell{display:none}
+  .kpis>div:nth-child(2){border-left:0}}
+@media(max-width:520px){.kpis{grid-template-columns:1fr 1fr}.kpis>div:nth-child(4){border-left:0}.kpis>div:nth-child(2),.kpis>div:nth-child(3){border-bottom:1px solid var(--line)}}
+.vcell{flex-direction:row!important;align-items:center;gap:14px}
+.stamp{flex:1;min-width:0;border:3px double currentColor;border-radius:10px;padding:8px 10px;text-align:center;transform:rotate(-2.5deg);color:var(--mut);transition:color .2s}
+.stamp[data-v="ok"]{color:var(--ok)}.stamp[data-v="bad"]{color:var(--bad)}.stamp[data-v="meas"]{color:var(--warn)}
+.stamp em{display:block;font:600 10px/1 var(--f-mono);letter-spacing:.3em;font-style:normal}
+.stamp b{display:block;font:800 clamp(20px,2.4vw,28px)/1.2 var(--f-display);letter-spacing:.04em;margin:3px 0}
+.stamp small{display:block;font:400 12px/1.3 var(--f-mono)}
+.prog{height:4px;border-radius:2px;background:color-mix(in srgb,currentColor 20%,transparent);margin-top:6px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:currentColor;transition:width .15s linear}
+.tower{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--mut)}
+.tower li{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.tower i{width:16px;height:16px;border-radius:50%;background:var(--belt2);border:2px solid var(--belt);flex:none}
+.tower .r.on i{background:var(--lamp-r);box-shadow:0 0 12px var(--lamp-r)}
+.tower .y.on i{background:var(--lamp-y);box-shadow:0 0 12px var(--lamp-y)}
+.tower .g.on i{background:var(--lamp-g);box-shadow:0 0 12px var(--lamp-g)}
+.tower .on{color:var(--ink)}
+
+.grid3{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:980px){.grid3,.grid2{grid-template-columns:minmax(0,1fr)}}
+.ch{display:block;width:100%;height:220px}
+
+/* Управление */
+.ctl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin-bottom:14px}
+.ctl label{min-width:0;font-weight:500}
+.ctl output{font:400 13px var(--f-mono);color:var(--acc);font-variant-numeric:tabular-nums}
+.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--hi)}
+.ctl p{grid-column:1/-1;margin:0;font-size:12px;color:var(--mut)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{flex:1;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);white-space:nowrap;font-weight:500;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--raise);border-color:#3A4350}
+.btn.main{background:var(--hi);border-color:var(--hi);color:var(--hi-ink);font-weight:700}
+.btn.main:hover{filter:brightness(1.06)}
+.btn.bad{background:var(--bad);border-color:var(--bad);color:#200605;font-weight:700}
+.btn.flat{flex:none}
+.btn.wide{width:100%;flex:none}
+.btn:disabled{opacity:.4;cursor:default}
+.stack{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.chk{display:flex;gap:8px;align-items:center;margin:12px 0}
+.chk input{accent-color:var(--hi);width:16px;height:16px}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.note{margin:0;font-size:13px;color:var(--mut);max-width:72ch}
+.hint{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--panel2);font-size:12px;color:var(--mut)}
+#log{list-style:none;margin:0;padding:0;font-size:13px;max-height:320px;overflow:auto}
+#log li{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+#log li:first-child{border-top:0}
+#log time{font:400 12px/1.6 var(--f-mono);color:var(--mut);flex:none}
+#log .ok span{color:var(--ok)}#log .bad span{color:var(--bad)}
+
+/* Как это работает: настоящая последовательность, поэтому с номерами */
+.how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.how div{padding:16px;border-left:1px solid var(--line);background:var(--panel)}
+.how div:first-child{border-left:0}
+.how i{display:block;font:600 11px/1 var(--f-mono);color:var(--hi);letter-spacing:.1em;font-style:normal;margin-bottom:8px}
+.how h3{font:700 14px/1.3 var(--f-body);margin:0 0 4px}
+.how p{margin:0;font-size:13px;color:var(--mut)}
+@media(max-width:980px){.how{grid-template-columns:1fr 1fr}.how div:nth-child(3){border-left:0}.how div:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+@media(max-width:520px){.how{grid-template-columns:1fr}.how div{border-left:0;border-bottom:1px solid var(--line)}}
+
+/* Скрытая ПИД-песочница (оставлена на будущее) */
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-bottom:14px}
+.metrics b{display:block;font:600 24px/1.1 var(--f-mono);font-variant-numeric:tabular-nums}
+.metrics span{font-size:12px;color:var(--mut)}
+.power{height:10px;border-radius:5px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;margin-top:6px}
+.power i{display:block;height:100%;width:0;background:var(--acc)}
+.row2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+#pBelt{display:block;width:100%;min-width:480px;aspect-ratio:1000/120}
+
+.diag{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--panel2);font-weight:500}
+.diag[data-s="ok"]{color:var(--ok)}.diag[data-s="osc"],.diag[data-s="bad"]{color:var(--bad)}.diag[data-s="err"]{color:var(--warn)}
+.btns + .diag{margin-top:12px;margin-bottom:0}
+
+/* Игры: слева выбор, в центре игра, справа рекорды */
+.gwrap{display:grid;grid-template-columns:260px minmax(0,1fr) 260px;gap:16px;align-items:start}
+@media(max-width:1100px){.gwrap{grid-template-columns:minmax(0,1fr)}}
+.picker{display:flex;flex-direction:column;gap:8px}
+@media(max-width:1100px){.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+.picker button{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;transition:border-color .15s,background .15s}
+.picker button:hover{border-color:#3A4350}
+.picker button[aria-pressed="true"]{border-color:var(--hi);background:color-mix(in srgb,var(--hi) 9%,var(--panel))}
+.picker b{font-weight:700;font-size:14px}
+.picker span{font-size:12px;color:var(--mut)}
+.picker small{font:400 11px var(--f-mono);color:var(--acc);margin-top:4px}
+.gname{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mut);margin-top:4px}
+.gname input{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px;color:var(--ink)}
+.game h2{font:800 clamp(18px,2vw,22px)/1.2 var(--f-display);letter-spacing:-.01em;text-transform:none;color:var(--ink);margin:0 0 8px}
+#g3c{display:block;width:100%;aspect-ratio:1000/300;margin-top:12px;border-radius:10px;background:var(--panel2)}
+.gstat{margin:10px 0;font:400 13px var(--f-mono);color:var(--mut)}
+.glevel{margin:14px 0 18px;padding:10px 12px;border-radius:10px;background:var(--panel2)}
+.g1box{position:relative;display:flex;gap:3px;align-items:flex-end;height:176px;max-width:460px;border-bottom:5px solid var(--belt);padding:0 120px 0 8px}
+.g1box button{flex:1;min-width:0;border:2px solid var(--kraftd);border-bottom:0;border-radius:3px 3px 0 0;background:var(--kraft);color:#2b1d0c;font:600 13px var(--f-mono);display:flex;align-items:flex-start;justify-content:center;padding:6px 0 0}
+.g1thr{position:absolute;left:0;right:0;bottom:136px;border-top:2px dashed var(--bad);pointer-events:none}
+.g1thr::after{content:"порог 68 мм";position:absolute;right:0;top:-22px;font:400 13px var(--f-body);color:var(--bad)}
+.rules{margin:10px 0 0;padding-left:20px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:6px;max-width:72ch}
+.rules b{color:var(--ink);font-weight:600}
+#board{margin:0 0 12px;padding-left:24px}
+#board li{padding:8px 0;border-top:1px solid var(--line)}
+#board li:first-child{border-top:0}
+#board li b{float:right;font:600 15px var(--f-mono);font-variant-numeric:tabular-nums;color:var(--mut)}
+#board li.top b{color:var(--hi)}
+#board li.me{color:var(--acc)}#board li.me b{color:var(--acc)}
+.rival{margin:0 0 14px;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--hi) 45%,var(--line));background:color-mix(in srgb,var(--hi) 8%,var(--panel));font-size:14px}
+.rival b{color:var(--hi)}
+.linkbtn{background:none;border:0;padding:0;color:var(--mut);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:hover{color:var(--ink)}
+#g4c{display:block;width:100%;height:clamp(240px,40vw,380px);margin-top:12px;border-radius:10px;background:var(--panel2);touch-action:none;user-select:none;-webkit-user-select:none}
+#g4Hold{touch-action:none;user-select:none;-webkit-user-select:none;min-height:56px;font-size:17px}
+.lamp{display:flex;align-items:center;justify-content:center;width:min(240px,70%);aspect-ratio:1;margin:20px auto 10px;border-radius:50%;border:6px solid var(--belt);background:var(--belt2);color:var(--mut);font:700 18px var(--f-body);text-align:center;padding:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.lamp[data-s="go"]{background:#E5352B;border-color:#8F1D16;color:#fff;box-shadow:0 0 40px #FF5A4D}
+.lamp[data-s="early"]{background:var(--warn);color:var(--hi-ink)}
+.lamp[data-s="done"]{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">ОТК</span>
+      <div><b>Пост контроля качества</b><span>Стенд направления «Управление в технических системах»</span></div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Разделы стенда">
+      <button role="tab" id="tLine" aria-selected="true" aria-controls="vLine">Линия</button>
+      <button role="tab" id="tPid" aria-selected="false" aria-controls="vPid" hidden>ПИД-песочница</button>
+      <button role="tab" id="tGames" aria-selected="false" aria-controls="vGames">Игры</button>
+    </nav>
+    <div class="conn">
+      <span class="pill"><i id="dot"></i><span id="pillT">Демо: данные имитируются</span></span>
+      <div class="seg" role="group" aria-label="Источник данных">
+        <button id="mDemo" aria-pressed="true">Демо</button>
+        <button id="mBoard" aria-pressed="false">Плата</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="bar" id="wsBox" hidden>
+    <label for="wsUrl">Адрес платы</label>
+    <input id="wsUrl" value="http://192.168.4.1" spellcheck="false">
+    <button class="btn main flat" id="wsGo">Подключиться</button>
+  </div>
+  <div class="bar err" id="alert" hidden>
+    <span id="alertT"></span>
+    <button class="btn flat" id="toDemo">Вернуться в демо</button>
+  </div>
+
+  <!-- ───────── Вкладка «Линия» ───────── -->
+  <section class="view" id="vLine" role="tabpanel" aria-labelledby="tLine">
+    <div class="stage">
+      <div class="stage-head"><span><b>Линия 1</b> · контроль высоты коробок</span><span class="tag" id="stageTag">ДЕМО</span></div>
+      <canvas id="scene" aria-label="Схема линии: подача, датчик высоты, толкатель, лотки годных и брака"></canvas>
+      <div class="kpis">
+        <div class="vcell">
+          <div class="stamp" id="stamp" data-v="wait"><em>ОТК</em><b id="stampT">ЖДЁМ</b><small id="stampS">коробку под датчик</small><div class="prog" id="stampP" hidden><i id="stampBar"></i></div></div>
+        </div>
+        <div><b id="nTot">0</b><span>Проверено</span></div>
+        <div><b id="nOk" style="color:var(--ok)">0</b><span>Годных</span></div>
+        <div><b id="nRej" style="color:var(--bad)">0</b><span>Брак</span></div>
+        <div><b id="nPct">0%</b><span>Доля брака</span></div>
+        <div class="tcell">
+          <ul class="tower" aria-label="Сигнальная колонна">
+            <li class="r" id="lR"><i></i>Брак</li>
+            <li class="y" id="lY"><i></i>Измерение</li>
+            <li class="g" id="lG"><i></i>Лента идёт</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid3">
+      <div class="panel"><h2>Датчик: высота под ним, мм</h2><canvas id="cS" class="ch"></canvas></div>
+      <div class="panel">
+        <h2>Управление</h2>
+        <div id="feed">
+          <div class="ctl"><label for="rCrush">Смять коробку</label><output id="vCrush">высота ≈ 80 мм</output><input type="range" id="rCrush" min="0" max="100" step="1" value="0"><p>Смяли чуть-чуть? Проверьте, заметит ли датчик.</p></div>
+          <button class="btn main wide" id="bPut">Поставить коробку на линию</button>
+          <label class="chk" for="cAuto"><input type="checkbox" id="cAuto" checked>Автоподача коробок</label>
+          <hr>
+        </div>
+        <div class="ctl" id="thrCtl"><label for="rThr">Порог брака</label><output id="vThr">68 мм</output><input type="range" id="rThr" min="45" max="78" step="1" value="68"><p>Коробка ниже порога считается помятой.</p></div>
+        <div class="ctl" id="nomCtl" hidden><label for="rNom">Норма высоты</label><output id="vNom">35 мм</output><input type="range" id="rNom" min="5" max="150" step="1" value="35"><p>Высота целой коробки. Задайте здесь или кнопкой «Запомнить эталон».</p></div>
+        <div class="ctl" id="tolCtl" hidden><label for="rTol">Допуск по высоте</label><output id="vTol">± 8 мм</output><input type="range" id="rTol" min="2" max="40" step="1" value="8"><p id="tolHint">Годная, если высота в пределах нормы ± допуск. Ниже значит смята, выше значит лишнее на коробке.</p></div>
+        <div class="ctl"><label for="rSpeed">Скорость ленты</label><output id="vSpeed">12 см/с</output><input type="range" id="rSpeed" min="5" max="25" step="0.5" value="12"></div>
+        <div class="btns"><button class="btn" id="bRun">Остановить линию</button><button class="btn" id="bReset">Сбросить счётчики</button></div>
+        <div class="stack">
+          <button class="btn main wide" id="bLearn" hidden>Запомнить эталонную коробку</button>
+          <button class="btn wide" id="bCal" hidden>Измерить пустой стол заново</button>
+        </div>
+        <p class="hint" id="boardNote" hidden>Сначала уберите всё из-под датчика и нажмите «Измерить пустой стол». Потом поставьте целую коробку и нажмите «Запомнить эталон»: плата запомнит её высоту как норму. Годными будут коробки в пределах нормы ± допуск. Лента на экране виртуальная, коробки на пост ставятся руками.</p>
+      </div>
+      <div class="panel"><h2>Журнал</h2><ul id="log"></ul></div>
+    </div>
+
+    <div class="how">
+      <div><i>01</i><h3>Датчик</h3><p>Ультразвуковой дальномер над постом меряет расстояние до верха коробки. Высота коробки равна расстоянию до пустого стола минус это расстояние.</p></div>
+      <div><i>02</i><h3>Микроконтроллер</h3><p>ESP32 ждёт, пока коробку перестанут трогать, делает серию замеров и берёт среднее. Высота вне допуска значит брак: ниже нормы смята, выше нормы на коробке что-то лишнее.</p></div>
+      <div><i>03</i><h3>Исполнение</h3><p>Светодиод на посту загорается зелёным или красным. На экране коробка едет к толкателю: время в пути равно расстоянию, делённому на скорость ленты.</p></div>
+      <div><i>04</i><h3>Экран</h3><p>Плата раздаёт свой Wi-Fi и пять раз в секунду отдаёт данные в браузер. Команды с кнопок и ползунков уходят обратно на плату.</p></div>
+    </div>
+  </section>
+
+  <!-- ───────── Вкладка «ПИД-песочница» ───────── -->
+  <section class="view" id="vPid" role="tabpanel" aria-labelledby="tPid" hidden>
+    <p class="note">Это круиз-контроль для ленты. Вы задаёте нужную скорость (уставку), а регулятор сам решает, сколько мощности дать мотору, чтобы её держать. Задание: подберите П, И и Д так, чтобы синяя линия быстро доходила до пунктирной и не раскачивалась. Потом положите груз и проверьте, вернётся ли скорость.</p>
+    <div class="row2">
+      <div class="panel">
+        <h2>Скорость ленты, см/с</h2>
+        <canvas id="cP" class="ch" style="height:260px"></canvas>
+        <div class="scroll" style="margin-top:10px"><canvas id="pBelt" aria-label="Лента, которая едет со скоростью модели"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Регулятор</h2>
+        <p class="diag" id="diag" data-s="ok">Скорость держится на уставке</p>
+        <div class="metrics">
+          <div><b id="pV">0.0</b><span>Скорость, см/с</span></div>
+          <div><b id="pE">0.0</b><span>Ошибка, см/с</span></div>
+          <div><b id="pO">0%</b><span>Перерегулирование</span></div>
+          <div><b id="pU">0%</b><span>Мощность на мотор</span><div class="power"><i id="pBar"></i></div></div>
+        </div>
+        <div class="ctl"><label for="pKp">П: сила реакции</label><output id="oKp">9</output><input type="range" id="pKp" min="0" max="40" step="0.5" value="9"><p>Чем сильнее отстали от нужной скорости, тем сильнее давим газ. Если его слишком много, лента дёргается.</p></div>
+        <div class="ctl"><label for="pKi">И: дожим</label><output id="oKi">14</output><input type="range" id="pKi" min="0" max="40" step="0.5" value="14"><p>Если долго чуть-чуть не дотягиваем, понемногу добавляет газ, пока не дотянем.</p></div>
+        <div class="ctl"><label for="pKd">Д: тормоз рывков</label><output id="oKd">0.5</output><input type="range" id="pKd" min="0" max="3" step="0.05" value="0.5"><p>Притормаживает, когда скорость меняется слишком резко, чтобы не проскочить.</p></div>
+        <div class="ctl"><label for="pSet">Уставка скорости</label><output id="oSet">12 см/с</output><input type="range" id="pSet" min="0" max="25" step="0.5" value="12"></div>
+        <label class="chk" for="pAuto"><input type="checkbox" id="pAuto" checked>Автоматически менять уставку каждые 6 секунд</label>
+        <div class="btns" style="margin-bottom:8px">
+          <button class="btn" id="psWeak">Только П</button>
+          <button class="btn" id="psOsc">Раскачка</button>
+          <button class="btn" id="psGood">Хорошая настройка</button>
+        </div>
+        <div class="btns"><button class="btn main" id="pLoad" aria-pressed="false">Положить груз на ленту</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── Вкладка «Игры» ───────── -->
+  <section class="view" id="vGames" role="tabpanel" aria-labelledby="tGames" hidden>
+    <div class="gwrap">
+      <div class="picker" role="group" aria-label="Выбор игры">
+        <button id="sg4" aria-pressed="false"><b>Удержи дрон</b><span>Ты против автопилота</span><small id="rec-g4">ещё никто не играл</small></button>
+        <button id="sg3" aria-pressed="true"><b>Ты вместо автомата</b><span>Лови брак на ускоряющейся ленте</span><small id="rec-g3">ещё никто не играл</small></button>
+        <button id="sg6" aria-pressed="false"><b>Реакция</b><span>Человек против микроконтроллера</span><small id="rec-g6">ещё никто не играл</small></button>
+        <button id="sg1" aria-pressed="false"><b>Обмани датчик</b><span>Пронеси мятую коробку</span><small id="rec-g1">ещё никто не играл</small></button>
+        <button id="sg2" aria-pressed="false"><b>Настрой регулятор</b><span>Одна ручка, три попытки</span><small id="rec-g2">ещё никто не играл</small></button>
+        <label class="gname" for="gName">Имя игрока<input id="gName" maxlength="16" placeholder="Гость"></label>
+      </div>
+
+      <div class="panel game">
+        <div id="g3">
+          <h2>Ты вместо автомата</h2>
+          <p class="note">Вы контролёр на линии. Пока коробка в голубой зоне, жмите «Брак», если её верх ниже красной линии. Коробок 20, лента ускоряется.</p>
+          <div class="scroll"><canvas id="g3c" aria-label="Лента с коробками и зоной контроля"></canvas></div>
+          <p class="gstat" id="g3Stat">20 коробок, лента разгоняется с 12 до 90 см/с</p>
+          <div class="btns"><button class="btn main" id="g3Go">Начать</button><button class="btn bad" id="g3Rej" disabled>Брак (пробел)</button></div>
+          <p class="diag" id="g3Res" hidden></p>
+        </div>
+        <div id="g2" hidden>
+          <h2>Настрой регулятор</h2>
+          <p class="note">Регулятор работает как круиз-контроль: ему говорят «держи 15 см/с», и он сам решает, сколько газа дать мотору ленты. На пятой секунде на ленту кладут тяжёлый груз. Слабый регулятор не успевает за лентой, слишком резкий её раскачивает. Найдите силу, при которой голубая линия быстро встаёт на пунктир и не болтается. Попыток три.</p>
+          <canvas id="g2c" class="ch" style="margin:12px 0"></canvas>
+          <div class="ctl"><label for="g2K">Сила регулятора</label><output id="g2oK">2</output><input type="range" id="g2K" min="1" max="10" step="1" value="2"><p>1 значит вялый, 10 значит очень резкий</p></div>
+          <div class="btns"><button class="btn main" id="g2Go">Испытать (осталось 3)</button><button class="btn" id="g2Again" hidden>Начать заново</button></div>
+          <p class="diag" id="g2Res" data-s="err">На графике пример слабого регулятора: скорость еле доползает до нужной и проседает под грузом.</p>
+        </div>
+        <div id="g4" hidden>
+          <h2>Удержи дрон</h2>
+          <p class="note">Дрон должен висеть в голубой полосе на высоте 5 метров, а его сбивают потоки воздуха. Пока держите «Газ» (кнопку, пробел или палец на картинке), моторы тянут вверх, отпустили, и дрон падает. 20 секунд управляете вы, потом столько же автопилот при таком же ветре.</p>
+          <canvas id="g4c" aria-label="Дрон, полоса нужной высоты и поток воздуха"></canvas>
+          <p class="gstat" id="g4Stat">Нажмите «Начать», дрон стартует с высоты 5 м</p>
+          <div class="btns"><button class="btn main" id="g4Go">Начать</button><button class="btn bad" id="g4Hold" disabled>Газ (держите)</button></div>
+          <p class="diag" id="g4Res" hidden></p>
+        </div>
+        <div id="g6" hidden>
+          <h2>Реакция: ты против микроконтроллера</h2>
+          <p class="note">Когда лампа загорится красным, жмите на неё как можно быстрее (или пробел). Пять попыток, считается среднее время. Нажали раньше, чем загорелась, значит фальстарт и штраф 1000 мс.</p>
+          <button class="lamp" id="g6Lamp" aria-label="Лампа: нажмите, когда загорится красным">Нажмите «Начать»</button>
+          <p class="gstat" id="g6Stat" style="text-align:center">5 попыток</p>
+          <div class="btns"><button class="btn main" id="g6Go">Начать</button></div>
+          <p class="diag" id="g6Res" hidden></p>
+        </div>
+        <div id="g1" hidden>
+          <h2>Обмани датчик</h2>
+          <p class="note">Вы мошенник на складе: нужно пропустить мятую коробку так, чтобы датчик её не заметил.</p>
+          <ul class="rules">
+            <li><b>Коробка поделена на 5 участков.</b> Каждый столбик ниже это часть её крышки, цифра на нём показывает высоту в миллиметрах. Целая коробка везде 80 мм.</li>
+            <li><b>Нажатие на участок вминает его на 4 мм.</b> Чем сильнее смята коробка в сумме, тем больше очков.</li>
+            <li><b>Коробка проходит, если датчик насчитает 68 мм или больше</b> (красная линия). Ниже порога ловится как брак, и очков за уровень нет.</li>
+            <li><b>Уровней три, и на каждом датчик считает высоту хитрее.</b> То, что сработало на первом, на втором уже не пройдёт. Так инженеры и улучшают системы контроля: находят способ обмана и закрывают его.</li>
+            <li>Измерение чуть шумит, как у настоящего датчика, поэтому на самом пороге может не повезти.</li>
+          </ul>
+          <p class="glevel"><b id="g1Level"></b>. <span id="g1Rule"></span></p>
+          <div class="g1box"><i class="g1thr"></i>
+            <button id="g1s0" aria-label="Вмять участок 1"></button><button id="g1s1" aria-label="Вмять участок 2"></button><button id="g1s2" aria-label="Вмять участок 3"></button><button id="g1s3" aria-label="Вмять участок 4"></button><button id="g1s4" aria-label="Вмять участок 5"></button>
+          </div>
+          <p class="gstat" id="g1Dent"></p>
+          <div class="btns"><button class="btn main" id="g1Check">Отправить под датчик</button><button class="btn" id="g1Undo">Расправить коробку</button><button class="btn" id="g1Again" hidden>Сыграть ещё раз</button></div>
+          <p class="diag" id="g1Res" hidden></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Таблица рекордов</h2>
+        <p class="rival" id="rivalBox"></p>
+        <ol id="board"></ol>
+        <p class="note" style="margin-bottom:12px">Результаты игроков хранятся в браузере этого устройства.</p>
+        <button class="linkbtn" id="bClear">Стереть результаты игроков</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const rnd = () => Math.random();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* Геометрия сцены (логические пиксели, 10 px = 1 см) */
+const PXCM = 10, BX0 = 70, BX1 = 850, BY = 225, SX = 270, PX = 610, HPX = 0.9, NOM = 80, BW = 36;
+const DIST = (PX - SX) / PXCM;          // расстояние датчик → толкатель, см
+const NS = 200, NP = 240;               // длина истории графиков: 20 с и 12 с
+const PRE = 30;                         // секунд симуляции до первого кадра, чтобы страница открывалась заполненной
+const T0 = Date.now() - PRE * 1000;
+
+/* ───────── Цвета из CSS-переменных ───────── */
+const C = {};
+function readColors() {
+  const s = getComputedStyle(document.documentElement);
+  ['bg','panel','panel2','ink','mut','line','acc','ok','bad','warn','belt','belt2','kraft','kraftd','steel'].forEach(k => C[k] = s.getPropertyValue('--' + k).trim());
+}
+let FZ = 1;   // увеличение шрифтов на узких экранах
+const F = (px, mono) => `${px * FZ}px ${mono ? '"JetBrains Mono",ui-monospace,monospace' : '"Golos Text",system-ui,sans-serif'}`;
+
+/* ───────── Состояние линии ───────── */
+let mode = 'demo';
+const L = { running: true, auto: true, speed: 0, target: 12, thr: 68, t: 0, off: 0, spawnT: 1, queue: [],
+  boxes: [], nextId: 1, total: 0, ok: 0, rej: 0, sens: [], sampT: 0, redUntil: 0, verdict: null, log: [], logD: true, lastBox: null, lastSens: 0 };
+
+const heightOf = crush => NOM - crush * 42;
+function spawn(crush) {
+  L.boxes.push({ id: L.nextId++, x: BX0, h: heightOf(crush), crush, st: 'belt', dy: 0, j: Array.from({ length: 6 }, () => rnd() - .5) });
+}
+function log(kind, text) {
+  L.log.unshift({ kind, text, at: new Date(T0 + L.t * 1000).toTimeString().slice(0, 8) });
+  if (L.log.length > 14) L.log.pop();
+  L.logD = true;
+}
+function verdict(b, m) {
+  L.verdict = { id: b.id, m, bad: b.bad };
+  if (b.bad) L.redUntil = L.t + 1.6;
+}
+/* Проезд под датчиком: решение «годная / брак» и расчёт времени до толкателя */
+function measure(b) {
+  const m = b.h + (rnd() - .5) * 2.4;
+  b.bad = m < L.thr;
+  L.total++; b.bad ? L.rej++ : L.ok++;
+  verdict(b, m);
+  if (b.bad) log('bad', `Коробка №${b.id}: ${m.toFixed(0)} мм, ниже порога ${L.thr} мм. Брак, толкатель сработает через ${(DIST / Math.max(L.speed, .5)).toFixed(1)} с`);
+  else log('ok', `Коробка №${b.id}: ${m.toFixed(0)} мм, годная`);
+}
+function lineStep(dt) {
+  L.t += dt;
+  if (mode === 'demo') {
+    L.speed += ((L.running ? L.target : 0) - L.speed) * Math.min(1, dt * 3);
+    if (L.running) L.speed = Math.max(0, L.speed + (rnd() - .5) * dt * 3);
+    if (L.speed < .03) L.speed = 0;
+    if (L.auto && L.running) {
+      L.spawnT -= dt;
+      if (L.spawnT <= 0) { L.spawnT = 3.4 + rnd() * 2.2; if (L.queue.length < 2) L.queue.push(rnd() < .3 ? .38 + rnd() * .62 : rnd() * .08); }
+    }
+    if (L.queue.length && !L.boxes.some(b => b.st === 'belt' && b.x < BX0 + 96)) spawn(L.queue.shift());
+  }
+  L.off = (L.off + L.speed * PXCM * dt) % 28;
+  for (const b of L.boxes) {
+    if (b.st === 'belt') {
+      b.x += L.speed * PXCM * dt;
+      if (!b.chk && b.x >= SX) { b.chk = true; measure(b); }
+      if (b.bad && b.x >= PX) { b.st = 'push'; log('bad', `Коробка №${b.id} сброшена в лоток брака`); }
+      else if (b.x > BX1 + 44) b.st = 'fall';
+    } else {
+      b.dy += 260 * dt;
+      if (b.st === 'fall') b.x += 40 * dt;
+      if (b.dy > 104) b.gone = true;
+    }
+  }
+  L.boxes = L.boxes.filter(b => !b.gone);
+  L.sampT += dt;
+  while (L.sampT >= .1) { L.sampT -= .1; sampleSensor(); }
+}
+const underSensor = () => L.boxes.find(b => b.st === 'belt' && Math.abs(b.x - SX) < BW);
+function sampleSensor() {
+  let v;
+  if (mode === 'demo') { const b = underSensor(); v = Math.max(0, (b ? b.h : 0) + (rnd() - .5) * (b ? 2.4 : 1)); }
+  else v = L.lastSens;
+  L.sens.push(v); if (L.sens.length > NS) L.sens.shift();
+}
+
+/* ───────── Реальная плата (HTTP-опрос) ─────────
+   Сайт 5 раз в секунду запрашивает у платы /state и получает JSON:
+   {"speed":12,"target":12,"sensor":31,"box_id":7,"box_mm":29,"defect":false,"total":10,"rejected":2,"nominal":30,"threshold":25}
+   Команды уходят запросом /cmd?cmd=start|stop|reset|set_speed|set_threshold&value=... */
+let base = '', poll = null, linked = false, misses = 0, busy = false, bNom = NOM, bTol = 8, tolTouched = 0, nomTouched = 0, thrTouched = 0, bPhase = 'empty', bProg = 0;
+const fromBoard = location.protocol === 'http:';   // страницу отдала сама плата
+function send(o) {
+  if (mode !== 'board' || !linked) return;
+  fetch(base + '/cmd?' + new URLSearchParams(o), { cache: 'no-store' }).catch(() => {});
+}
+function onData(d) {
+  if (typeof d.speed === 'number') L.speed = d.speed;
+  if (typeof d.target === 'number') L.target = d.target;
+  if (typeof d.sensor === 'number') L.lastSens = d.sensor;
+  if (typeof d.total === 'number') L.total = d.total;
+  if (typeof d.rejected === 'number') L.rej = d.rejected;
+  L.ok = Math.max(0, L.total - L.rej);
+  if (typeof d.nominal === 'number' && Date.now() - nomTouched > 1500) {
+    bNom = d.nominal; $('rNom').value = bNom; set('vNom', bNom + ' мм');
+  }
+  if (typeof d.tolerance === 'number' && Date.now() - tolTouched > 1500) { bTol = d.tolerance; $('rTol').value = bTol; set('vTol', '± ' + bTol + ' мм'); }
+  set('tolHint', `Годная от ${Math.max(0, bNom - bTol)} до ${bNom + bTol} мм (норма ${bNom} ± ${bTol}). Ниже значит смята, выше значит лишнее на коробке.`);
+  if (typeof d.phase === 'string') bPhase = d.phase;
+  if (typeof d.progress === 'number') bProg = d.progress;
+  if (typeof d.box_id === 'number') {
+    if (L.lastBox === null) L.lastBox = d.box_id;            // первая порция данных: старые коробки не рисуем
+    else if (d.box_id !== L.lastBox) {
+      L.lastBox = d.box_id;
+      const h = clamp(typeof d.box_mm === 'number' ? d.box_mm : bNom, 3, 160);
+      const b = { id: d.box_id, x: SX, h, s: NOM / bNom, crush: clamp((bNom - h) / (bNom * .5), 0, 1), st: 'belt', dy: 0, chk: true, bad: !!d.defect, j: Array.from({ length: 6 }, () => rnd() - .5) };
+      b.reason = d.reason === 'high' ? 'выше нормы' : d.reason === 'low' ? 'ниже нормы' : '';
+      L.boxes.push(b); verdict(b, h); L.verdict.reason = b.reason;
+      log(b.bad ? 'bad' : 'ok', `Коробка №${b.id}: ${h.toFixed(0)} мм при норме ${bNom} ± ${bTol} мм, ` + (b.bad ? `брак: ${d.reason === 'high' ? 'слишком высокая, на коробке что-то лишнее' : 'слишком низкая, коробка смята'}` : 'годная'));
+    }
+  }
+}
+function stopPoll() { if (poll) clearInterval(poll); poll = null; linked = false; busy = false; }
+function fail(url) {
+  stopPoll(); pill('Нет связи с платой', 'bad');
+  $('alertT').textContent = location.protocol === 'http:'
+    ? `Плата ${url} не отвечает. Проверьте, что ноутбук подключён к Wi-Fi стенда «OTK-Stend», и нажмите «Подключиться».`
+    : `Не удалось подключиться к ${url}. Эта страница открыта из интернета и до платы не достаёт. Подключитесь к Wi-Fi стенда «OTK-Stend» и откройте в браузере адрес 192.168.4.1.`;
+  $('alert').hidden = false; $('wsBox').hidden = false; set('stageTag', 'НЕТ СВЯЗИ');
+}
+function connect() {
+  stopPoll(); base = $('wsUrl').value.trim().replace(/\/+$/, ''); misses = 0; L.lastBox = null;
+  pill('Подключение…', 'warn');
+  const tick = () => {
+    if (busy) return; busy = true;
+    fetch(base + '/state', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(d => { busy = false; misses = 0; if (!linked) { linked = true; pill('Плата на связи', 'ok'); $('alert').hidden = true; set('stageTag', 'ПЛАТА'); if (fromBoard) $('wsBox').hidden = true; } onData(d); })
+      .catch(() => { busy = false; if (++misses >= 5) fail(base); });
+  };
+  poll = setInterval(tick, 200); tick();
+}
+function setMode(m) {
+  mode = m; stopPoll(); L.boxes = []; L.queue = []; L.speed = 0; L.lastBox = null;
+  if (m === 'board') { L.log = []; L.logD = true; L.verdict = null; L.sens = []; L.total = L.ok = L.rej = 0; }
+  $('mDemo').setAttribute('aria-pressed', m === 'demo'); $('mBoard').setAttribute('aria-pressed', m === 'board');
+  $('wsBox').hidden = m === 'demo' || fromBoard; $('feed').hidden = m !== 'demo'; ['bCal', 'bLearn', 'boardNote'].forEach(id => $(id).hidden = m !== 'board');
+  $('thrCtl').hidden = m === 'board'; $('tolCtl').hidden = m !== 'board'; $('nomCtl').hidden = m !== 'board';
+  set('stageTag', m === 'board' ? 'ПЛАТА' : 'ДЕМО'); $('alert').hidden = true;
+  m === 'demo' ? pill('Демо: данные имитируются', 'warn') : pill('Плата не подключена', 'mut');
+}
+function pill(t, c) { $('pillT').textContent = t; $('dot').style.background = `var(--${c})`; }
+
+/* ───────── ПИД-песочница ─────────
+   Модель мотора ленты: два звена запаздывания и задержка измерения 0,1 с. Мощность 0–100 %, полная мощность даёт 30 см/с. */
+const P = { kp: 9, ki: 14, kd: .5, target: 12, load: false, v: 0, ua: 0, u: 0, integ: 0, prev: 0, buf: new Array(10).fill(0),
+  acc: 0, sampT: 0, hv: [], ht: [], dir: 1, ext: 0, auto: true, autoT: 0, bx: 200, off: 0 };
+function pidTick() {
+  const h = .01, meas = P.buf.shift(); P.buf.push(P.v);
+  const e = P.target - meas, d = -(meas - P.prev) / h; P.prev = meas;
+  const raw = P.kp * e + P.ki * P.integ + P.kd * d;
+  P.u = clamp(raw, 0, 100);
+  if (raw === P.u || (raw > 100 && e < 0) || (raw < 0 && e > 0)) P.integ += e * h;   // интеграл не копится, пока мотор упёрся в предел
+  P.ua += (P.u - P.ua) * h / .2;
+  P.v = Math.max(0, P.v + ((.3 * P.ua - (P.load ? 5 : 0)) - P.v) * h / .5);
+  P.ext = P.dir > 0 ? Math.max(P.ext, P.v) : Math.min(P.ext, P.v);
+}
+const markStep = () => { P.dir = P.target >= P.v ? 1 : -1; P.ext = P.v; };
+function setTarget(v) { P.target = v; markStep(); $('pSet').value = v; syncPidLabels(); }
+function pidAdvance(dt) {
+  if (P.auto) { P.autoT += dt; if (P.autoT >= 6) { P.autoT = 0; setTarget(P.target > 12 ? 8 : 18); } }
+  P.acc += dt; while (P.acc >= .01) { P.acc -= .01; pidTick(); }
+  P.sampT += dt;
+  while (P.sampT >= .05) { P.sampT -= .05; P.hv.push(P.v); P.ht.push(P.target); if (P.hv.length > NP) { P.hv.shift(); P.ht.shift(); } }
+  P.off = (P.off + P.v * PXCM * dt) % 28;
+  P.bx += P.v * PXCM * dt; if (P.bx > 1050) P.bx = -50;
+}
+function diagnose() {
+  const v = P.hv.slice(-40); if (v.length < 20) return ['ok', 'Скорость держится на уставке'];
+  let mn = Infinity, mx = -Infinity, cross = 0, sum = 0;
+  v.forEach((x, i) => { mn = Math.min(mn, x); mx = Math.max(mx, x); sum += P.target - x;
+    if (i && (v[i - 1] - P.target) * (x - P.target) < 0) cross++; });
+  const amp = mx - mn, me = sum / v.length;
+  if (amp > 1.5 && cross >= 4) return ['osc', 'Система раскачивается: уменьшите П или добавьте Д'];
+  if (amp > 1.5) return ['err', 'Идёт переходный процесс'];
+  if (Math.abs(me) > .8) return ['err', 'Скорость не доходит до уставки: добавьте И'];
+  return ['ok', 'Скорость держится на уставке'];
+}
+function setGains(kp, ki, kd) {
+  P.kp = kp; P.ki = ki; P.kd = kd; P.integ = 0; markStep();
+  $('pKp').value = kp; $('pKi').value = ki; $('pKd').value = kd; syncPidLabels();
+}
+function syncPidLabels() { $('oKp').textContent = P.kp; $('oKi').textContent = P.ki; $('oKd').textContent = P.kd; $('oSet').textContent = P.target + ' см/с'; }
+
+/* ───────── Отрисовка ───────── */
+function fit(c) {
+  const r = c.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return [x, r.width, r.height];
+}
+function chart(c, series, o) {
+  const [x, w, h] = fit(c); if (!w) return; x.clearRect(0, 0, w, h);
+  const pl = 34, pr = 10, pt = 10, pb = 22, iw = w - pl - pr, ih = h - pt - pb;
+  const Y = v => pt + ih - (clamp(v, o.min, o.max) - o.min) / (o.max - o.min) * ih;
+  x.font = F(11, true); x.lineWidth = 1; x.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) { const v = o.min + (o.max - o.min) * i / 4, y = Y(v);
+    x.strokeStyle = C.line; x.beginPath(); x.moveTo(pl, y); x.lineTo(w - pr, y); x.stroke();
+    x.fillStyle = C.mut; x.fillText(Math.round(v), pl - 6, y + 4); }
+  x.textAlign = 'left'; x.fillText(o.x0 || `−${o.sec} с`, pl, h - 6); x.textAlign = 'right'; x.fillText(o.x1 || 'сейчас', w - pr, h - 6);
+  for (const l of o.marks || []) { x.strokeStyle = l.col; x.setLineDash([6, 4]); x.beginPath(); x.moveTo(pl, Y(l.v)); x.lineTo(w - pr, Y(l.v)); x.stroke();
+    x.setLineDash([]); x.fillStyle = l.col; x.fillText(l.t, w - pr - 2, Y(l.v) - 5); }
+  for (const s of series) {
+    x.strokeStyle = s.col; x.lineWidth = s.w; x.setLineDash(s.dash || []); x.beginPath();
+    const off = o.n - s.d.length;
+    s.d.forEach((v, i) => { const px = pl + (i + off) / (o.n - 1) * iw; i ? x.lineTo(px, Y(v)) : x.moveTo(px, Y(v)); });
+    x.stroke(); x.setLineDash([]);
+    if (s.dot && s.d.length) { x.fillStyle = s.col; x.beginPath(); x.arc(pl + iw, Y(s.d[s.d.length - 1]), 3.5, 0, 7); x.fill(); }
+  }
+  (o.legend || []).forEach((l, i) => { x.fillStyle = l[1]; x.textAlign = 'left'; x.font = F(12); x.fillText(l[0], pl + 8 + i * 80, pt + 14); });
+}
+function drawBelt(x, x0, x1, y, off) {
+  x.fillStyle = C.belt; x.beginPath(); x.roundRect(x0 - 16, y, x1 - x0 + 32, 18, 9); x.fill();
+  x.save(); x.beginPath(); x.rect(x0 - 6, y, x1 - x0 + 12, 6); x.clip();
+  x.strokeStyle = C.belt2; x.lineWidth = 3; x.beginPath();
+  for (let g = x0 - 28 + off; g < x1 + 28; g += 28) { x.moveTo(g, y); x.lineTo(g, y + 6); } x.stroke(); x.restore();
+  x.fillStyle = C.belt2; [x0, x1].forEach(cx => { x.beginPath(); x.arc(cx, y + 9, 6, 0, 7); x.fill(); });
+}
+function drawBox(x, b) {
+  const hp = Math.min(150, b.h * HPX * (b.s || 1)), j = b.j, a = b.crush * 20, W = BW;
+  x.save(); x.translate(b.x, BY + b.dy);
+  x.beginPath();
+  if (b.crush > .12) { x.moveTo(-W, 0); x.lineTo(-W + j[0] * a * .5, -hp + (j[1] + .5) * a); x.lineTo(-W * .35, -hp + (j[2] + .5) * a * .6);
+    x.lineTo(W * .3, -hp); x.lineTo(W + j[4] * a * .5, -hp + (j[5] + .5) * a); x.lineTo(W, 0); x.closePath(); }
+  else x.rect(-W, -hp, W * 2, hp);
+  x.fillStyle = b.crush > .12 ? C.kraftd : C.kraft; x.fill();
+  x.lineWidth = b.chk ? 4 : 2; x.strokeStyle = b.chk ? (b.bad ? C.bad : C.ok) : C.kraftd; x.stroke();
+  if (b.crush > .12) { x.strokeStyle = 'rgba(0,0,0,.28)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(-W * .5, -hp * .85); x.lineTo(2, -hp * .35); x.lineTo(W * .55, -hp * .7); x.stroke(); }
+  else { x.fillStyle = 'rgba(0,0,0,.14)'; x.fillRect(-6, -hp + 2, 12, hp - 4); }
+  x.fillStyle = '#2b1d0c'; x.font = '600 ' + F(14, true); x.textAlign = 'center'; x.fillText('№' + b.id, 0, -hp / 2 + 5);
+  x.restore();
+}
+function arrow(x, x0, x1, y) {
+  x.beginPath(); x.moveTo(x0, y); x.lineTo(x1, y); x.stroke();
+  [[x0, 1], [x1, -1]].forEach(([px, s]) => { x.beginPath(); x.moveTo(px, y); x.lineTo(px + 8 * s, y - 4); x.lineTo(px + 8 * s, y + 4); x.closePath(); x.fill(); });
+}
+function drawScene() {
+  const [x, w] = fit($('scene')); if (!w) return;
+  FZ = clamp(640 / w, 1, 2); const narrow = FZ > 1.3;
+  x.save(); x.scale(w / 1000, w / 1000); x.clearRect(0, 0, 1000, 380);
+  const under = underSensor(), pushing = L.boxes.some(b => b.st === 'push' && b.dy < 50);
+  const live = mode === 'board', hs = live ? NOM / bNom : 1;   // в режиме платы рисуем коробку в масштабе её номинала
+  const cur = live ? L.lastSens : (under ? under.h : 0), has = cur > 15;   // высота под датчиком прямо сейчас, мм
+  // опоры и пол
+  x.fillStyle = C.steel; [140, 790].forEach(px => x.fillRect(px - 6, BY + 18, 12, 117)); x.fillRect(30, BY + 135, 960, 4);
+  // лотки
+  x.lineWidth = 2.5; x.fillStyle = C.panel2;
+  x.strokeStyle = C.bad; x.fillRect(PX - 56, BY + 44, 112, 78); x.strokeRect(PX - 56, BY + 44, 112, 78);
+  x.strokeStyle = C.ok; x.fillRect(BX1 + 28, BY + 44, 112, 78); x.strokeRect(BX1 + 28, BY + 44, 112, 78);
+  x.font = '600 ' + F(17); x.textAlign = 'center';
+  x.fillStyle = C.bad; x.fillText('Брак', PX, BY + 112); x.fillStyle = C.ok; x.fillText('Годные', BX1 + 84, BY + 112);
+  // стойка датчика: два «глаза», как у ультразвукового дальномера
+  x.fillStyle = C.steel; x.fillRect(SX - 74, 36, 9, BY - 36); x.fillRect(SX - 74, 36, 98, 9);
+  x.fillStyle = C.acc; x.beginPath(); x.roundRect(SX - 24, 45, 48, 24, 5); x.fill();
+  x.fillStyle = C.panel; [SX - 11, SX + 11].forEach(cx => { x.beginPath(); x.arc(cx, 57, 7, 0, 7); x.fill(); });
+  // луч и измеренная высота
+  const top = has ? BY - Math.min(cur * hs, 95) * HPX : BY;
+  x.strokeStyle = C.acc; x.lineWidth = 2.5; x.setLineDash([6, 6]); x.beginPath(); x.moveTo(SX, 71); x.lineTo(SX, top); x.stroke(); x.setLineDash([]);
+  if (live && has && !under) { x.strokeStyle = C.kraft; x.lineWidth = 2; x.setLineDash([6, 5]); x.strokeRect(SX - BW, top, BW * 2, BY - top); x.setLineDash([]); }
+  x.textAlign = 'left'; x.fillStyle = C.acc;
+  if (has) { x.font = '600 ' + F(26, true); x.fillText(`${cur.toFixed(0)} мм`, SX + 52, 128); }
+  else { x.font = F(16); x.fillText('нет коробки', SX + 52, 126); }
+  // линия порога на высоте порога
+  if (live) {   // коридор нормы: от «норма − допуск» до «норма + допуск»
+    const yLo = BY - Math.max(0, bNom - bTol) * hs * HPX, yHi = Math.max(80, BY - (bNom + bTol) * hs * HPX);
+    x.fillStyle = C.ok; x.globalAlpha = .08; x.fillRect(SX - 58, yHi, 208, yLo - yHi); x.globalAlpha = 1;
+    x.strokeStyle = C.bad; x.lineWidth = 2; x.setLineDash([5, 5]);
+    [yLo, yHi].forEach(y => { x.beginPath(); x.moveTo(SX - 58, y); x.lineTo(SX + 150, y); x.stroke(); }); x.setLineDash([]);
+    x.font = F(15); x.fillStyle = C.ok; x.fillText(`норма ${bNom} ± ${bTol} мм`, SX + 52, Math.min(BY - 12, yLo + 20));
+  } else {
+    const ty = BY - L.thr * hs * HPX;
+    x.strokeStyle = C.bad; x.lineWidth = 2; x.setLineDash([5, 5]); x.beginPath(); x.moveTo(SX - 58, ty); x.lineTo(SX + 150, ty); x.stroke(); x.setLineDash([]);
+    x.font = F(15); x.fillStyle = C.bad; x.fillText(`порог ${L.thr} мм`, SX + 52, ty - 7);
+  }
+  // толкатель
+  x.fillStyle = C.steel; x.fillRect(PX + 40, 96, 9, BY - 96); x.fillRect(PX - 30, 96, 79, 9);
+  x.fillStyle = C.belt; x.beginPath(); x.roundRect(PX - 30, 105, 60, 24, 5); x.fill();
+  x.fillStyle = pushing ? C.bad : C.belt2; x.beginPath(); x.arc(PX, 117, 6, 0, 7); x.fill();
+  // размерная линия: расстояние и время в пути
+  x.strokeStyle = C.mut; x.fillStyle = C.mut; x.lineWidth = 1.5; arrow(x, SX + 32, PX, 82);
+  x.beginPath(); x.moveTo(PX, 76); x.lineTo(PX, 96); x.stroke();
+  x.font = F(16); x.textAlign = 'left';
+  x.fillText(L.speed > .5 ? (narrow ? `доедет за ${(DIST / L.speed).toFixed(1)} с` : `${DIST.toFixed(0)} см при ${L.speed.toFixed(1)} см/с: доедет за ${(DIST / L.speed).toFixed(1)} с`) : (narrow ? 'лента стоит' : `${DIST.toFixed(0)} см до толкателя, лента стоит`), SX + 40, 70);
+  x.fillText('Толкатель', PX + 58, 123);
+  x.textAlign = 'center'; x.fillText(narrow ? 'Датчик' : 'Датчик высоты', SX - 25, 26); x.fillText('Подача', BX0, BY + 48);
+  // подсказка для живого стенда
+  if (live && !has) { x.font = '600 ' + F(24); x.fillStyle = linked ? C.acc : C.mut; x.fillText(linked ? (narrow ? 'Положите коробку' : 'Положите коробку под датчик') : 'Плата не подключена', 350, BY + 92); }
+  // лента и коробки
+  drawBelt(x, BX0, BX1, BY, L.off);
+  if (pushing) { x.globalAlpha = .22; x.fillStyle = C.bad; x.fillRect(PX - 40, BY - 78, 80, 78); x.globalAlpha = 1; }
+  for (const b of L.boxes) drawBox(x, b);
+  x.restore(); FZ = 1;
+}
+function drawPid() {
+  chart($('cP'), [{ d: P.ht, col: C.mut, w: 1.5, dash: [6, 4] }, { d: P.hv, col: C.acc, w: 2.5, dot: true }],
+    { min: 0, max: 30, n: NP, sec: 12, legend: [['скорость', C.acc], ['уставка', C.mut]] });
+  const [x, w] = fit($('pBelt')); if (!w) return;
+  x.save(); x.scale(w / 1000, w / 1000); x.clearRect(0, 0, 1000, 120);
+  drawBelt(x, 40, 960, 84, P.off);
+  x.fillStyle = C.kraft; x.fillRect(P.bx - 28, 28, 56, 56); x.strokeStyle = C.kraftd; x.lineWidth = 1.5; x.strokeRect(P.bx - 28, 28, 56, 56);
+  if (P.load) { x.fillStyle = C.belt2; x.beginPath(); x.roundRect(P.bx - 22, 6, 44, 22, 3); x.fill();
+    x.fillStyle = C.panel; x.font = '600 ' + F(11, true); x.textAlign = 'center'; x.fillText('ГРУЗ', P.bx, 21); }
+  x.restore();
+}
+
+/* ───────── Интерфейс ───────── */
+const set = (id, v) => { const e = $(id); v = String(v); if (e.textContent !== v) e.textContent = v; };
+const lamp = (id, on) => $(id).classList.toggle('on', !!on);
+let tab = 'line';
+function ui() {
+  if (tab === 'line') {
+    set('nTot', L.total); set('nOk', L.ok); set('nRej', L.rej); set('nPct', L.total ? Math.round(L.rej / L.total * 100) + '%' : '0%');
+    const meas = mode === 'board' && linked && bPhase === 'settling';
+    lamp('lG', L.speed > .5); lamp('lY', meas || (mode === 'demo' && underSensor())); lamp('lR', L.t < L.redUntil);
+    const v = L.verdict, st = $('stamp'), state = meas ? 'meas' : v ? (v.bad ? 'bad' : 'ok') : 'wait';
+    if (st.dataset.v !== state) st.dataset.v = state;
+    set('stampT', meas ? 'ИЗМЕРЯЮ' : v ? (v.bad ? 'БРАК' : 'ГОДЕН') : 'ЖДЁМ');
+    set('stampS', meas ? (bProg < .5 ? 'уберите руку' : 'не трогайте коробку') : v ? `коробка №${v.id} · ${v.m.toFixed(0)} мм${v.bad && v.reason ? ' · ' + v.reason : ''}` : 'коробку под датчик');
+    $('stampP').hidden = !meas; if (meas) $('stampBar').style.width = Math.round(bProg * 100) + '%';
+    if (L.logD) { const u = $('log'); u.textContent = '';
+      for (const e of L.log) { const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span');
+        li.className = e.kind; t.textContent = e.at; s.textContent = e.text; li.append(t, s); u.append(li); }
+      L.logD = false; }
+    drawScene();
+    chart($('cS'), [{ d: L.sens, col: C.acc, w: 2, dot: true }], { min: 0, max: mode === 'board' ? Math.max(50, Math.ceil(Math.max(bNom * 1.5, (bNom + bTol) * 1.25, L.lastSens * 1.1) / 10) * 10) : 100, n: NS, sec: 20,
+      marks: mode === 'board' ? [{ v: bNom + bTol, col: C.bad, t: 'макс' }, { v: Math.max(0, bNom - bTol), col: C.bad, t: 'мин' }] : [{ v: L.thr, col: C.bad, t: 'порог' }] });
+  } else if (tab === 'pid') {
+    set('pV', P.v.toFixed(1)); set('pE', (P.target - P.v).toFixed(1)); set('pU', Math.round(P.u) + '%');
+    set('pO', P.target > 0 ? Math.max(0, Math.round(P.dir * (P.ext - P.target) / P.target * 100)) + '%' : '0%');
+    $('pBar').style.width = P.u.toFixed(0) + '%';
+    const [s, t] = diagnose(), d = $('diag'); if (d.dataset.s !== s) d.dataset.s = s; set('diag', t);
+    drawPid();
+  } else gamesUi();
+}
+function showTab(t) {
+  tab = t === 'pid' || t === 'games' ? t : 'line';
+  [['line', 'vLine', 'tLine'], ['pid', 'vPid', 'tPid'], ['games', 'vGames', 'tGames']].forEach(([k, v, b]) => {
+    $(v).hidden = tab !== k; $(b).setAttribute('aria-selected', tab === k); });
+}
+const syncRun = () => set('bRun', L.running ? 'Остановить линию' : 'Запустить линию');
+
+$('tLine').onclick = () => { location.hash = 'line'; showTab('line'); };
+$('tPid').onclick = () => { location.hash = 'pid'; showTab('pid'); };
+$('tGames').onclick = () => { location.hash = 'games'; showTab('games'); };
+addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+$('mDemo').onclick = () => setMode('demo'); $('mBoard').onclick = () => setMode('board'); $('toDemo').onclick = () => setMode('demo');
+$('wsGo').onclick = connect;
+$('rCrush').oninput = e => set('vCrush', `высота ≈ ${heightOf(e.target.value / 100).toFixed(0)} мм`);
+$('bPut').onclick = () => { if (L.queue.length < 3) L.queue.push($('rCrush').value / 100); if (!L.running) { L.running = true; syncRun(); } };
+$('cAuto').onchange = e => { L.auto = e.target.checked; };
+$('rThr').oninput = e => { L.thr = +e.target.value; thrTouched = Date.now(); set('vThr', L.thr + ' мм'); };
+$('rThr').onchange = () => send({ cmd: 'set_threshold', value: L.thr });
+const tolText = () => set('tolHint', `Годная от ${Math.max(0, bNom - bTol)} до ${bNom + bTol} мм (норма ${bNom} ± ${bTol}). Ниже значит смята, выше значит лишнее на коробке.`);
+$('rNom').oninput = e => { bNom = +e.target.value; nomTouched = Date.now(); set('vNom', bNom + ' мм'); tolText(); };
+$('rNom').onchange = () => send({ cmd: 'set_nominal', value: bNom });
+$('rTol').oninput = e => { bTol = +e.target.value; tolTouched = Date.now(); set('vTol', '± ' + bTol + ' мм'); };
+$('rTol').onchange = () => send({ cmd: 'set_tolerance', value: bTol });
+$('rSpeed').oninput = e => { L.target = +e.target.value; set('vSpeed', L.target + ' см/с'); };
+$('rSpeed').onchange = () => send({ cmd: 'set_speed', value: L.target });
+$('bRun').onclick = () => { L.running = !L.running; syncRun(); send({ cmd: L.running ? 'start' : 'stop' }); };
+$('bCal').onclick = e => {
+  send({ cmd: 'calibrate' }); log('info', 'Плата заново измеряет пустой стол. Под датчиком ничего не должно быть');
+  const b = e.target; b.disabled = true; b.textContent = 'Измеряю…';
+  setTimeout(() => { b.disabled = false; b.textContent = 'Измерить пустой стол заново'; }, 2500);
+};
+$('bLearn').onclick = e => {
+  if (!linked) return;
+  const b = e.target; b.disabled = true; b.textContent = 'Меряю эталон…';
+  log('info', 'Плата меряет эталонную коробку. Не трогайте её пару секунд');
+  fetch(base + '/cmd?cmd=learn', { cache: 'no-store' }).then(r => r.json()).then(d => {
+    if (d.ok) { bNom = d.nominal; $('rNom').value = bNom; set('vNom', bNom + ' мм'); nomTouched = Date.now(); bTol = d.tolerance; $('rTol').value = bTol; set('vTol', '± ' + bTol + ' мм'); tolTouched = Date.now();
+      log('ok', `Эталон запомнен: норма ${d.nominal} мм, годные от ${d.nominal - d.tolerance} до ${d.nominal + d.tolerance} мм`); }
+    else log('bad', 'Эталон не запомнен: под датчиком нет коробки. Поставьте целую коробку и повторите');
+  }).catch(() => log('bad', 'Плата не ответила, попробуйте ещё раз'))
+    .finally(() => { b.disabled = false; b.textContent = 'Запомнить эталонную коробку'; });
+};
+$('bReset').onclick = () => { L.total = L.ok = L.rej = 0; L.verdict = null; L.log = []; log('info', 'Счётчики сброшены'); send({ cmd: 'reset' }); };
+$('pKp').oninput = e => { P.kp = +e.target.value; markStep(); syncPidLabels(); };
+$('pKi').oninput = e => { P.ki = +e.target.value; markStep(); syncPidLabels(); };
+$('pKd').oninput = e => { P.kd = +e.target.value; markStep(); syncPidLabels(); };
+$('pSet').oninput = e => { P.target = +e.target.value; markStep(); syncPidLabels(); P.auto = false; $('pAuto').checked = false; };
+$('pAuto').onchange = e => { P.auto = e.target.checked; P.autoT = 0; };
+$('psWeak').onclick = () => setGains(2, 0, 0);
+$('psOsc').onclick = () => setGains(32, 10, 0);
+$('psGood').onclick = () => setGains(9, 14, .5);
+$('pLoad').onclick = e => { P.load = !P.load; e.target.setAttribute('aria-pressed', P.load); e.target.textContent = P.load ? 'Снять груз с ленты' : 'Положить груз на ленту'; };
+
+/* ───────── Игры ─────────
+   Таблица результатов хранится в браузере этого компьютера (localStorage). */
+const THR = 68;
+let game = 'g3', scores = {};
+try { scores = JSON.parse(localStorage.getItem('qp-scores')) || {}; } catch (e) {}
+const keep = () => { try { localStorage.setItem('qp-scores', JSON.stringify(scores)); } catch (e) {} };
+const player = () => ($('gName').value.trim() || 'Гость').slice(0, 16);
+const jit = () => Array.from({ length: 6 }, () => rnd() - .5);
+/* Постоянные соперники в таблицах: от лёгкого до почти непобедимого */
+const BOTS = {
+  g4: [['Великий нагибатор нубов', 94], ['Повелитель школьников 6-7', 83], ['Нагибатор нубов', 74], ['Six7', 67], ['NoobMaster69', 38]],
+  g3: [['Великий нагибатор нубов', 95], ['Тётя Галя из ОТК', 85], ['Повелитель школьников 6-7', 75], ['Six7', 70], ['NoobMaster69', 40]],
+  g6: [['Великий нагибатор нубов', 205], ['Повелитель школьников 6-7', 255], ['Нагибатор нубов', 300], ['Six7', 367], ['NoobMaster69', 520]],
+  g1: [['Великий нагибатор нубов', 285], ['Повелитель школьников 6-7', 240], ['Мастер паяльника', 200], ['Six7', 167], ['NoobMaster69', 120]],
+  g2: [['Великий нагибатор нубов', 88], ['Робот Валера', 84], ['Повелитель школьников 6-7', 77], ['Six7', 67], ['NoobMaster69', 54]]
+};
+const ASC = g => g === 'g6';                                   // в «Реакции» меньше значит лучше
+const atLeast = (g, a, b) => ASC(g) ? a <= b : a >= b;         // результат a не хуже b
+const fmt = (g, v) => g === 'g6' ? v + ' мс' : g === 'g4' ? v + '%' : String(v);
+function myBest(g, name) {
+  const a = (scores[g] || []).filter(r => r.n === name).map(r => r.s);
+  return a.length ? (ASC(g) ? Math.min(...a) : Math.max(...a)) : null;
+}
+function table(g) {
+  const real = (scores[g] || []).map(r => ({ n: r.n, s: r.s, me: true }));
+  const bots = (BOTS[g] || []).map(([n, v]) => ({ n, s: v, bot: true }));
+  return real.concat(bots).sort((p, q) => (ASC(g) ? p.s - q.s : q.s - p.s) || (p.bot ? 1 : 0) - (q.bot ? 1 : 0));
+}
+// Следующий соперник: самый слабый из тех, кого игрок ещё не догнал
+function rival(g, best) {
+  const easyFirst = [...(BOTS[g] || [])].sort((p, q) => ASC(g) ? q[1] - p[1] : p[1] - q[1]);
+  return easyFirst.find(([, v]) => best === null || !atLeast(g, best, v));
+}
+function saveScore(g, pts, resId) {
+  const name = player(), prev = myBest(g, name);
+  const a = scores[g] = scores[g] || [];
+  a.push({ n: name, s: pts }); a.sort((p, q) => ASC(g) ? p.s - q.s : q.s - p.s); a.length = Math.min(a.length, 10);
+  keep();
+  const passed = (BOTS[g] || []).filter(([, v]) => atLeast(g, pts, v) && (prev === null || !atLeast(g, prev, v))).map(b => `«${b[0]}»`);
+  const next = rival(g, myBest(g, name));
+  let msg = passed.length ? `Ты обогнал ${passed.join(', ')}!` : '';
+  msg += next ? ` Следующая цель: «${next[0]}», ${fmt(g, next[1])}.` : ' Ты обошёл всех, даже «Великого нагибатора нубов»!';
+  if (resId && $(resId)) $(resId).textContent += ' ' + msg.trim();
+  drawBoard();
+}
+function drawRecords() {
+  GAMES.forEach(k => { const top = table(k)[0], el = $('rec-' + k);
+    if (el && top) el.textContent = `рекорд: ${fmt(k, top.s)} · ${top.n}`; });
+}
+function drawBoard() {
+  drawRecords();
+  const ol = $('board'), me = player(); ol.textContent = '';
+  table(game).slice(0, 10).forEach((r, i) => {
+    const li = document.createElement('li'), v = document.createElement('b');
+    if (i === 0) li.classList.add('top');
+    if (r.me && r.n === me) li.classList.add('me');
+    v.textContent = fmt(game, r.s); li.append(r.n, v); ol.append(li);
+  });
+  const best = myBest(game, me), next = rival(game, best), box = $('rivalBox'); box.textContent = '';
+  if (next) {
+    box.append(best === null ? 'Попробуй побить ' : 'Следующая цель: ');
+    const b = document.createElement('b'); b.textContent = `«${next[0]}»`; box.append(b, ` с результатом ${fmt(game, next[1])}`);
+  } else box.append('Ты на вершине таблицы. Попробуй удержаться!');
+}
+function showGame(g) {
+  game = g;
+  GAMES.forEach(k => { $(k).hidden = k !== g; $('s' + k).setAttribute('aria-pressed', k === g); });
+  g4Release();
+  drawBoard();
+}
+const GAMES = ['g1', 'g2', 'g3', 'g4', 'g6'];
+GAMES.forEach(k => { $('s' + k).onclick = () => showGame(k); });
+let clearUntil = 0;
+$('gName').addEventListener('input', drawBoard);
+$('bClear').onclick = e => {
+  if (Date.now() < clearUntil) { scores = {}; keep(); drawBoard(); clearUntil = 0; e.target.textContent = 'Стереть результаты игроков'; return; }
+  clearUntil = Date.now() + 4000; e.target.textContent = 'Нажмите ещё раз, чтобы стереть';
+  setTimeout(() => { if (clearUntil && Date.now() >= clearUntil) { clearUntil = 0; e.target.textContent = 'Стереть результаты игроков'; } }, 4100);
+};
+
+/* Игра 1. «Обмани датчик»: коробка из пяти участков, на каждом уровне датчик считает высоту по-своему */
+const G1L = [
+  { rule: 'Датчик берёт самую высокую точку коробки.', f: s => Math.max(...s), max: 192 },
+  { rule: 'Прошивку обновили: теперь считается средняя высота.', f: s => s.reduce((a, b) => a + b) / s.length, max: 60 },
+  { rule: 'Прошивку обновили ещё раз: проверяется самая низкая точка.', f: s => Math.min(...s), max: 60 } ];
+const G1 = { level: 0, segs: [NOM, NOM, NOM, NOM, NOM], total: 0, done: false };
+const g1Dent = () => G1.segs.reduce((a, h) => a + NOM - h, 0);
+function g1Draw() {
+  set('g1Level', G1.done ? 'Игра окончена' : `Уровень ${G1.level + 1} из 3`);
+  set('g1Rule', G1.done ? `Итог: ${G1.total} очков из 300.` : G1L[G1.level].rule);
+  G1.segs.forEach((h, i) => { const b = $('g1s' + i); b.style.height = h * 2 + 'px'; b.textContent = h; b.disabled = G1.done; });
+  set('g1Dent', `Смято: ${g1Dent()} мм`);
+  $('g1Check').hidden = $('g1Undo').hidden = G1.done; $('g1Again').hidden = !G1.done;
+}
+for (let i = 0; i < 5; i++) $('g1s' + i).onclick = () => { G1.segs[i] = Math.max(32, G1.segs[i] - 4); g1Draw(); };
+$('g1Undo').onclick = () => { G1.segs = [NOM, NOM, NOM, NOM, NOM]; g1Draw(); };
+$('g1Check').onclick = () => {
+  const lv = G1L[G1.level], m = lv.f(G1.segs) + (rnd() - .5) * 2.4, pass = m >= THR;
+  const pts = pass ? Math.min(100, Math.round(g1Dent() / lv.max * 100)) : 0, r = $('g1Res');
+  G1.total += pts; r.hidden = false; r.dataset.s = pass ? 'ok' : 'bad';
+  r.textContent = `Датчик увидел ${m.toFixed(1)} мм при пороге ${THR} мм. ` + (pass ? `Коробка прошла как годная: +${pts} очков.` : 'Брак пойман: 0 очков.');
+  G1.level++; G1.segs = [NOM, NOM, NOM, NOM, NOM];
+  if (G1.level > 2) { G1.done = true; saveScore('g1', G1.total, 'g1Res'); }
+  g1Draw();
+};
+$('g1Again').onclick = () => { G1.level = 0; G1.total = 0; G1.done = false; $('g1Res').hidden = true; g1Draw(); };
+
+/* Игра 2. «Настрой регулятор»: одна ручка «сила». Внутри это ПИ-регулятор: П = 1,5^(сила−1), И = 1,5 × П.
+   Разгон 0 → 15 см/с, на пятой секунде на ленту кладут груз */
+function simPid(kp, ki, kd) {
+  const h = .01, tgt = 15, buf = new Array(10).fill(0), tr = [];
+  let v = 0, ua = 0, integ = 0, prev = 0, iae = 0, mx = 0;
+  for (let i = 0; i < 1000; i++) {
+    const meas = buf.shift(); buf.push(v);
+    const e = tgt - meas, d = -(meas - prev) / h; prev = meas;
+    const raw = kp * e + ki * integ + kd * d, u = clamp(raw, 0, 100);
+    if (raw === u || (raw > 100 && e < 0) || (raw < 0 && e > 0)) integ += e * h;
+    ua += (u - ua) * h / .2;
+    v = Math.max(0, v + ((.3 * ua - (i >= 500 ? 5 : 0)) - v) * h / .5);
+    iae += Math.abs(tgt - v) * h; if (v > mx) mx = v;
+    if (i % 5 === 0) tr.push(v);
+  }
+  return { tr, iae, end: v, over: Math.max(0, (mx - tgt) / tgt * 100) };
+}
+const g2Gains = K => { const kp = Math.pow(1.5, K - 1); return [kp, kp * 1.5, 0]; };
+const G2 = { left: 3, best: 0, last: simPid(...g2Gains(2)), tgt: new Array(200).fill(15) };
+$('g2K').oninput = e => set('g2oK', e.target.value);
+function drawG2() {
+  chart($('g2c'), [{ d: G2.tgt, col: C.mut, w: 1.5, dash: [6, 4] }, { d: G2.last.tr, col: C.acc, w: 2.5 }],
+    { min: 0, max: 30, n: 200, sec: 10, x0: '0 с', x1: '10 с', legend: [['скорость', C.acc], ['нужная', C.mut]] });
+}
+$('g2Go').onclick = () => {
+  const r = simPid(...g2Gains(+$('g2K').value)), pts = Math.round(clamp(100 - (r.iae - 5) * 3.5 - r.over, 0, 100)), d = $('g2Res');
+  G2.last = r; G2.left--; G2.best = Math.max(G2.best, pts);
+  const why = r.over > 8 ? 'Слишком резко: лента перелетает нужную скорость и качается. Убавьте силу.'
+    : pts < 70 ? 'Слишком вяло: лента долго разгоняется и проседает под грузом. Прибавьте силу.'
+    : pts < 85 ? 'Неплохо, но можно точнее.' : 'В точку: лента быстро вышла на скорость и почти не заметила груз.';
+  d.dataset.s = pts >= 85 ? 'ok' : 'err';
+  d.textContent = `${pts} очков из 100. ${why}` + (G2.left ? '' : ` Лучший результат ${G2.best} записан в таблицу.`);
+  if (G2.left) $('g2Go').textContent = `Испытать (осталось ${G2.left})`;
+  else { saveScore('g2', G2.best, 'g2Res'); $('g2Go').hidden = true; $('g2Again').hidden = false; }
+};
+$('g2Again').onclick = () => { G2.left = 3; G2.best = 0; $('g2Go').hidden = false; $('g2Again').hidden = true; $('g2Go').textContent = 'Испытать (осталось 3)'; };
+
+/* Игра 3. «Ты вместо автомата»: человек сам отбраковывает коробки на ускоряющейся ленте */
+const G3N = 20, ZX0 = 430, ZX1 = 590;
+const G3 = { on: false, spawned: 0, judged: 0, right: 0, bad: 0, caught: 0, next: 0, speed: 12, off: 0,
+  boxes: [[250, .02, false], [510, .45, true], [770, .1, false]].map(([x, c, isBad], i) => ({ id: i + 1, x, h: heightOf(c), crush: c, isBad, st: 'belt', dy: 0, j: jit() })) };
+function g3Judge(b, rejected) {
+  b.judged = true; G3.judged++;
+  if (b.isBad) { G3.bad++; if (rejected) G3.caught++; }
+  if (rejected === b.isBad) G3.right++;
+  b.chk = true; b.bad = b.isBad;          // после решения рамка показывает, какой коробка была на самом деле
+}
+function g3Reject() {
+  if (!G3.on) return;
+  const mid = (ZX0 + ZX1) / 2;
+  const b = G3.boxes.filter(b => b.st === 'belt' && !b.judged && b.x > ZX0 - BW && b.x < ZX1 + BW).sort((p, q) => Math.abs(p.x - mid) - Math.abs(q.x - mid))[0];
+  if (b) { b.st = 'push'; g3Judge(b, true); }
+}
+function g3Step(dt) {
+  if (!G3.on) return;
+  G3.speed = 12 + 78 * Math.pow(G3.spawned / (G3N - 1), 1.8);   // 12 см/с → 90 см/с к последней коробке
+  G3.off = (G3.off + G3.speed * PXCM * dt) % 28;
+  G3.next -= dt;
+  if (G3.spawned < G3N && G3.next <= 0) {
+    const isBad = rnd() < .4, crush = isBad ? .34 + rnd() * .3 : rnd() * .2;
+    G3.boxes.push({ id: ++G3.spawned, x: -40, h: heightOf(crush), crush, isBad, st: 'belt', dy: 0, j: jit() });
+    G3.next = Math.max(.6, 140 / (G3.speed * PXCM) + .35 + rnd() * .5);
+  }
+  for (const b of G3.boxes) {
+    if (b.st === 'belt') { b.x += G3.speed * PXCM * dt;
+      if (!b.judged && b.x > ZX1 + BW) g3Judge(b, false);
+      if (b.x > 1040) b.gone = true; }
+    else { b.dy += 300 * dt; if (b.dy > 110) b.gone = true; }
+  }
+  G3.boxes = G3.boxes.filter(b => !b.gone);
+  if (G3.judged >= G3N && !G3.boxes.length) {
+    G3.on = false; $('g3Go').disabled = false; $('g3Go').textContent = 'Сыграть ещё раз'; $('g3Rej').disabled = true;
+    const r = $('g3Res'); r.hidden = false; r.dataset.s = G3.right >= 18 ? 'ok' : 'err';
+    r.textContent = `Верных решений: ${G3.right} из ${G3N}, брака поймано ${G3.caught} из ${G3.bad}. Автомат с датчиком решает верно все ${G3N} и не устаёт.`;
+    set('g3Stat', `Игра окончена: ${G3.right * 5} очков из 100`);
+    saveScore('g3', G3.right * 5, 'g3Res');
+  }
+}
+$('g3Go').onclick = () => {
+  Object.assign(G3, { on: true, boxes: [], spawned: 0, judged: 0, right: 0, bad: 0, caught: 0, next: .3 });
+  $('g3Go').disabled = true; $('g3Rej').disabled = false; $('g3Res').hidden = true;
+};
+$('g3Rej').onclick = g3Reject;
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || !G3.on || tab !== 'games' || game !== 'g3' || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  e.preventDefault(); g3Reject();
+});
+function drawG3() {
+  const [x, w] = fit($('g3c')); if (!w) return;
+  FZ = clamp(640 / w, 1, 2);
+  x.save(); x.scale(w / 1000, w / 1000); x.clearRect(0, 0, 1000, 300);
+  x.fillStyle = C.acc; x.globalAlpha = .1; x.fillRect(ZX0, 112, ZX1 - ZX0, BY - 112); x.globalAlpha = 1;
+  x.strokeStyle = C.acc; x.lineWidth = 2; x.strokeRect(ZX0, 112, ZX1 - ZX0, BY - 112);
+  const ty = BY - THR * HPX;
+  x.strokeStyle = C.bad; x.setLineDash([6, 5]); x.beginPath(); x.moveTo(40, ty); x.lineTo(960, ty); x.stroke(); x.setLineDash([]);
+  x.font = F(16); x.textAlign = 'center'; x.fillStyle = C.acc; x.fillText('Зона контроля', (ZX0 + ZX1) / 2, 100);
+  x.textAlign = 'left'; x.fillStyle = C.bad; x.fillText(`порог ${THR} мм`, 44, ty - 8);
+  drawBelt(x, 40, 960, BY, G3.off);
+  for (const b of G3.boxes) drawBox(x, b);
+  x.restore(); FZ = 1;
+}
+function gamesUi() {
+  if (game === 'g3') { drawG3(); if (G3.on) set('g3Stat', `Коробка ${Math.min(G3.judged + 1, G3N)} из ${G3N} · скорость ${G3.speed.toFixed(0)} см/с · верно ${G3.right}`); }
+  else if (game === 'g2') drawG2();
+  else if (game === 'g4') { drawG4(); if (G4.phase === 'man' || G4.phase === 'auto') set('g4Stat', `${G4.phase === 'man' ? 'Управляете вы' : 'Управляет автопилот'}: осталось ${Math.ceil(20 - G4.pt)} с · в зоне ${pct(G4.phase === 'man' ? G4.man : G4.auto)}% времени`); }
+}
+
+/* Игра 4. «Удержи дрон»: высота h, м. Газ даёт 6 м/с² вверх, тяжесть 3 м/с² вниз, плюс потоки воздуха и сопротивление */
+const G4G = 3, G4MAX = 6, G4H = 5, G4Z = .8;
+const G4 = { phase: 'idle', t: 0, pt: 0, h: G4H, v: 0, hold: false, thrust: G4G, gust: 0, gustT: 2, integ: 0,
+  man: [0, 0], auto: [0, 0], trail: new Array(240).fill(G4H), sampT: 0, acc: 0 };
+const pct = a => a[1] ? Math.round(a[0] / a[1] * 100) : 0;
+const g4Wind = () => .8 * Math.sin(.7 * G4.t) + .6 * Math.sin(1.9 * G4.t + 1) + G4.gust;
+function g4Tick(h) {
+  G4.t += h; G4.pt += h;
+  G4.gust *= Math.exp(-h * 1.5); G4.gustT -= h;
+  if (G4.gustT <= 0) { G4.gustT = 2 + rnd() * 2.5; G4.gust += (rnd() < .5 ? -1 : 1) * (1.4 + rnd() * 1.2); }
+  if (G4.phase === 'man') G4.thrust = G4.hold ? G4MAX : 0;
+  else { const e = G4H - G4.h; G4.integ = clamp(G4.integ + e * h, -3, 3); G4.thrust = clamp(G4G + 4 * e + 1 * G4.integ - 3 * G4.v, 0, G4MAX); }
+  G4.v += (G4.thrust - G4G + g4Wind() - .8 * G4.v) * h; G4.h += G4.v * h;
+  if (G4.h < 0) { G4.h = 0; G4.v = Math.max(0, G4.v); }
+  if (G4.h > 10) { G4.h = 10; G4.v = Math.min(0, G4.v); }
+  const a = G4.phase === 'man' ? G4.man : G4.auto; a[1]++; if (Math.abs(G4.h - G4H) <= G4Z) a[0]++;
+}
+function g4Step(dt) {
+  if (G4.phase !== 'man' && G4.phase !== 'auto') return;
+  G4.acc += dt; while (G4.acc >= .01) { G4.acc -= .01; g4Tick(.01); }
+  G4.sampT += dt; while (G4.sampT >= .05) { G4.sampT -= .05; G4.trail.push(G4.h); G4.trail.shift(); }
+  if (G4.pt >= 20) {
+    if (G4.phase === 'man') { G4.phase = 'auto'; G4.pt = 0; G4.h = G4H; G4.v = 0; G4.integ = 0; g4Release(); $('g4Hold').disabled = true; }
+    else {
+      G4.phase = 'done'; $('g4Go').disabled = false; $('g4Go').textContent = 'Сыграть ещё раз';
+      const m = pct(G4.man), a = pct(G4.auto), r = $('g4Res'); r.hidden = false; r.dataset.s = m >= 80 ? 'ok' : 'err';
+      r.textContent = `Вы держали дрон в зоне ${m}% времени, автопилот ${a}%. Регулятор измеряет высоту 100 раз в секунду и плавно меняет газ, а человек может только жать и отпускать.`;
+      set('g4Stat', `Игра окончена: ${m} очков из 100`); saveScore('g4', m, 'g4Res');
+    }
+  }
+}
+function g4Release() { G4.hold = false; }
+$('g4Go').onclick = () => {
+  Object.assign(G4, { phase: 'man', t: rnd() * 20, pt: 0, h: G4H, v: 0, gust: 0, gustT: 1.5, integ: 0, man: [0, 0], auto: [0, 0], acc: 0, sampT: 0 });
+  G4.trail.fill(G4H); $('g4Go').disabled = true; $('g4Hold').disabled = false; $('g4Res').hidden = true;
+};
+const hb = $('g4Hold');
+hb.addEventListener('pointerdown', e => { if (G4.phase !== 'man') return; G4.hold = true; try { hb.setPointerCapture(e.pointerId); } catch (err) {} e.preventDefault(); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => hb.addEventListener(n, g4Release));
+hb.addEventListener('contextmenu', e => e.preventDefault());
+const g4Key = e => (e.code === 'Space' || e.code === 'ArrowUp') && tab === 'games' && game === 'g4' && !/INPUT|TEXTAREA/.test(e.target.tagName);
+addEventListener('keydown', e => { if (!g4Key(e)) return; e.preventDefault(); if (G4.phase === 'man') G4.hold = true; });
+addEventListener('keyup', e => { if (g4Key(e)) G4.hold = false; });
+addEventListener('blur', g4Release);
+function drawG4() {
+  const [x, W, H] = fit($('g4c')); if (!W) return;
+  x.clearRect(0, 0, W, H);
+  const top = 40, bot = H - 22, L = 40, R = W - 62, Y = h => bot - h * (bot - top) / 10, DX = L + (R - L) * .68;
+  const sc = clamp(W / 760, .55, 1);
+  x.fillStyle = C.acc; x.globalAlpha = .12; x.fillRect(L, Y(G4H + G4Z), R - L, Y(G4H - G4Z) - Y(G4H + G4Z)); x.globalAlpha = 1;
+  x.strokeStyle = C.acc; x.lineWidth = 1.5; x.setLineDash([6, 5]);
+  [G4H + G4Z, G4H - G4Z].forEach(h => { x.beginPath(); x.moveTo(L, Y(h)); x.lineTo(R, Y(h)); x.stroke(); }); x.setLineDash([]);
+  x.fillStyle = C.mut; x.font = F(11, true); x.textAlign = 'right';
+  [0, 5, 10].forEach(h => x.fillText(h + ' м', L - 6, Y(h) + 4));
+  x.fillStyle = C.steel; x.fillRect(L, bot, R - L, 3);
+  x.strokeStyle = C.mut; x.lineWidth = 2; x.globalAlpha = .7; x.beginPath();
+  const step = (DX - L) / (G4.trail.length - 1);
+  G4.trail.forEach((h, i) => { const px = L + i * step; i ? x.lineTo(px, Y(h)) : x.moveTo(px, Y(h)); }); x.stroke(); x.globalAlpha = 1;
+  const dy = Y(G4.h), up = G4.thrust > G4G + .3, arm = 42 * sc;
+  x.fillStyle = C.ink; x.fillRect(DX - arm, dy - 3, arm * 2, 6); x.beginPath(); x.roundRect(DX - 18 * sc, dy - 10 * sc, 36 * sc, 18 * sc, 5); x.fill();
+  [DX - arm, DX + arm].forEach(rx => { x.fillStyle = C.belt2; x.beginPath(); x.ellipse(rx, dy - 9 * sc, 24 * sc, 5 * sc, 0, 0, 7); x.fill();
+    if (up) { x.strokeStyle = C.acc; x.lineWidth = 2; x.beginPath(); x.moveTo(rx, dy + 8); x.lineTo(rx, dy + 24); x.moveTo(rx - 5, dy + 18); x.lineTo(rx, dy + 24); x.lineTo(rx + 5, dy + 18); x.stroke(); } });
+  const inz = Math.abs(G4.h - G4H) <= G4Z; x.fillStyle = inz ? C.ok : C.bad; x.beginPath(); x.arc(DX, dy - 1, 4, 0, 7); x.fill();
+  const wv = g4Wind(), WX = W - 30, WY = (top + bot) / 2, len = clamp(wv, -3, 3) * (bot - top) / 8;
+  x.strokeStyle = C.warn; x.fillStyle = C.warn; x.lineWidth = 3;
+  if (Math.abs(len) > 4) { x.beginPath(); x.moveTo(WX, WY); x.lineTo(WX, WY - len); x.stroke();
+    const sg = Math.sign(len); x.beginPath(); x.moveTo(WX, WY - len - sg * 4); x.lineTo(WX - 8, WY - len + sg * 8); x.lineTo(WX + 8, WY - len + sg * 8); x.closePath(); x.fill(); }
+  x.font = F(12); x.textAlign = 'center'; x.fillText('ветер', WX, bot - 4);
+  x.textAlign = 'left'; x.font = '600 ' + F(15); x.fillStyle = C.ink;
+  x.fillText(G4.phase === 'man' ? 'Управляете вы' : G4.phase === 'auto' ? 'Управляет автопилот' : G4.phase === 'done' ? 'Готово' : 'Готов к взлёту', L, 24);
+  x.font = '600 ' + F(14, true); x.fillStyle = inz ? C.ok : C.bad; x.textAlign = 'right'; x.fillText(`${G4.h.toFixed(1)} м`, R, 24);
+}
+// На телефоне газ можно давать, просто держа палец на картинке с дроном
+const g4c = $('g4c');
+g4c.addEventListener('pointerdown', e => { if (G4.phase !== 'man') return; G4.hold = true; try { g4c.setPointerCapture(e.pointerId); } catch (err) {} e.preventDefault(); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => g4c.addEventListener(n, g4Release));
+
+/* Игра 6. «Реакция»: человек против микроконтроллера. ESP32 замечает сигнал датчика примерно за 2 микросекунды */
+const G6 = { on: false, n: 0, times: [], st: 'idle', t0: 0, timer: null };
+function g6Lamp(st, text) { const l = $('g6Lamp'); l.dataset.s = st; l.textContent = text; }
+function g6Arm() {
+  G6.st = 'wait'; g6Lamp('wait', 'Ждите…');
+  G6.timer = setTimeout(() => { G6.st = 'go'; G6.t0 = performance.now(); g6Lamp('go', 'ЖМИ!'); }, 1200 + rnd() * 2600);
+}
+function g6Next() {
+  G6.st = 'pause'; set('g6Stat', `Попытка ${G6.n} из 5`);
+  if (G6.n < 5) { setTimeout(g6Arm, 1200); return; }
+  setTimeout(() => {
+    G6.on = false; $('g6Go').disabled = false; $('g6Go').textContent = 'Сыграть ещё раз';
+    const avg = Math.round(G6.times.reduce((a, b) => a + b, 0) / G6.times.length), best = Math.min(...G6.times);
+    const r = $('g6Res'); r.hidden = false; r.dataset.s = avg < 350 ? 'ok' : 'err';
+    r.textContent = `Ваше среднее время ${avg} мс, лучшее ${best} мс. ESP32 на стенде замечает сигнал датчика примерно за 0,002 мс, это примерно в ${Math.round(avg / .002).toLocaleString('ru-RU')} раз быстрее.`;
+    g6Lamp('idle', `${avg} мс`); saveScore('g6', avg, 'g6Res');
+  }, 900);
+}
+function g6Tap() {
+  if (!G6.on) return;
+  if (G6.st === 'wait') { clearTimeout(G6.timer); G6.times.push(1000); G6.n++; g6Lamp('early', 'Фальстарт! +1000 мс'); g6Next(); }
+  else if (G6.st === 'go') { const ms = Math.round(performance.now() - G6.t0); G6.times.push(ms); G6.n++; g6Lamp('done', `${ms} мс`); g6Next(); }
+}
+$('g6Lamp').addEventListener('pointerdown', e => { e.preventDefault(); g6Tap(); });
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || tab !== 'games' || game !== 'g6' || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  e.preventDefault(); if (!e.repeat) g6Tap();
+});
+$('g6Go').onclick = () => {
+  Object.assign(G6, { on: true, n: 0, times: [] }); $('g6Go').disabled = true; $('g6Res').hidden = true;
+  set('g6Stat', 'Попытка 0 из 5'); g6Arm();
+};
+
+/* ───────── Запуск ───────── */
+readColors();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(readColors);
+
+log('info', 'Линия запущена, идёт автоподача');
+for (let i = 0; i < PRE * 20; i++) lineStep(.05);          // прогон, чтобы графики, журнал и счётчики были заполнены сразу
+for (let i = 0; i < 240; i++) pidAdvance(.05);
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { L.running = false; L.auto = false; $('cAuto').checked = false; P.auto = false; $('pAuto').checked = false; }
+syncRun(); syncPidLabels(); g1Draw(); showGame('g4'); showTab(location.hash.slice(1));
+if (location.protocol === 'http:') { $('wsUrl').value = location.origin; setMode('board'); connect(); }   // страницу отдала сама плата: сразу подключаемся
+
+let last = performance.now();
+(function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  lineStep(dt); pidAdvance(dt); g3Step(dt); g4Step(dt); ui();
+  requestAnimationFrame(frame);
+})(last);
+})();
+</script>
+
+</body>
+</html>
