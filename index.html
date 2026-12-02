@@ -321,9 +321,9 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
       <div class="panel game">
         <div id="g3">
           <h2>Ты вместо автомата</h2>
-          <p class="note">Вы контролёр на линии. Пока коробка в голубой зоне, жмите «Брак», если её верх ниже красной линии. Коробок 20, лента ускоряется.</p>
+          <p class="note">Вы контролёр на линии. Пока коробка в голубой зоне, жмите «Брак», если её верх ниже красной линии. За каждую пойманную бракованную коробку очки, за зря забракованную годную минус. Коробок 30, лента ускоряется, а под конец и годные, и бракованные коробки почти касаются линии: разница всего в несколько миллиметров.</p>
           <div class="scroll"><canvas id="g3c" aria-label="Лента с коробками и зоной контроля"></canvas></div>
-          <p class="gstat" id="g3Stat">20 коробок, лента разгоняется с 12 до 90 см/с</p>
+          <p class="gstat" id="g3Stat">30 коробок, лента разгоняется с 12 до 90 см/с, а брак всё ближе к линии</p>
           <div class="btns"><button class="btn main" id="g3Go">Начать</button><button class="btn bad" id="g3Rej" disabled>Брак (пробел)</button></div>
           <p class="diag" id="g3Res" hidden></p>
         </div>
@@ -925,13 +925,14 @@ $('g2Go').onclick = () => {
 $('g2Again').onclick = () => { G2.left = 3; G2.best = 0; $('g2Go').hidden = false; $('g2Again').hidden = true; $('g2Go').textContent = 'Испытать (осталось 3)'; };
 
 /* Игра 3. «Ты вместо автомата»: человек сам отбраковывает коробки на ускоряющейся ленте */
-const G3N = 20, ZX0 = 430, ZX1 = 590;
+const G3N = 30, ZX0 = 430, ZX1 = 590;
 const G3 = { on: false, spawned: 0, judged: 0, right: 0, bad: 0, caught: 0, next: 0, speed: 12, off: 0,
   boxes: [[250, .02, false], [510, .45, true], [770, .1, false]].map(([x, c, isBad], i) => ({ id: i + 1, x, h: heightOf(c), crush: c, isBad, st: 'belt', dy: 0, j: jit() })) };
 function g3Judge(b, rejected) {
   b.judged = true; G3.judged++;
   if (b.isBad) { G3.bad++; if (rejected) G3.caught++; }
   if (rejected === b.isBad) G3.right++;
+  if (!b.isBad && rejected) G3.wrong++;
   b.chk = true; b.bad = b.isBad;          // после решения рамка показывает, какой коробка была на самом деле
 }
 function g3Reject() {
@@ -946,9 +947,12 @@ function g3Step(dt) {
   G3.off = (G3.off + G3.speed * PXCM * dt) % 28;
   G3.next -= dt;
   if (G3.spawned < G3N && G3.next <= 0) {
-    const isBad = rnd() < .4, crush = isBad ? .34 + rnd() * .3 : rnd() * .2;
-    G3.boxes.push({ id: ++G3.spawned, x: -40, h: heightOf(crush), crush, isBad, st: 'belt', dy: 0, j: jit() });
-    G3.next = Math.max(.6, 140 / (G3.speed * PXCM) + .35 + rnd() * .5);
+    // Три этапа: сначала брак очевидный, потом ближе к линии, в конце годные и брак почти на самой линии (порог 68 мм)
+    const k = G3.spawned, isBad = rnd() < .45;
+    const [gLo, gHi, bLo, bHi] = k < 6 ? [74, 80, 50, 60] : k < 18 ? [70, 75, 60.5, 66] : [69, 72, 63.5, 67];
+    const h = isBad ? bLo + rnd() * (bHi - bLo) : gLo + rnd() * (gHi - gLo);
+    G3.boxes.push({ id: ++G3.spawned, x: -40, h, crush: clamp((80 - h) / 42, 0, 1), isBad, st: 'belt', dy: 0, j: jit() });
+    G3.next = Math.max(.45, 110 / (G3.speed * PXCM) + .25 + rnd() * .35);
   }
   for (const b of G3.boxes) {
     if (b.st === 'belt') { b.x += G3.speed * PXCM * dt;
@@ -959,14 +963,15 @@ function g3Step(dt) {
   G3.boxes = G3.boxes.filter(b => !b.gone);
   if (G3.judged >= G3N && !G3.boxes.length) {
     G3.on = false; $('g3Go').disabled = false; $('g3Go').textContent = 'Сыграть ещё раз'; $('g3Rej').disabled = true;
-    const r = $('g3Res'); r.hidden = false; r.dataset.s = G3.right >= 18 ? 'ok' : 'err';
-    r.textContent = `Верных решений: ${G3.right} из ${G3N}, брака поймано ${G3.caught} из ${G3.bad}. Автомат с датчиком решает верно все ${G3N} и не устаёт.`;
-    set('g3Stat', `Игра окончена: ${G3.right * 5} очков из 100`);
-    saveScore('g3', G3.right * 5, 'g3Res');
+    const r = $('g3Res'); r.hidden = false; const pts = Math.round(100 * Math.max(0, G3.caught - G3.wrong) / Math.max(1, G3.bad));
+    r.dataset.s = pts >= 80 ? 'ok' : 'err';
+    r.textContent = `Брака поймано ${G3.caught} из ${G3.bad}, годных забраковано зря: ${G3.wrong}. Автомат с датчиком ловит весь брак и ни одной годной не трогает.`;
+    set('g3Stat', `Игра окончена: ${pts} очков из 100`);
+    saveScore('g3', pts, 'g3Res');
   }
 }
 $('g3Go').onclick = () => {
-  Object.assign(G3, { on: true, boxes: [], spawned: 0, judged: 0, right: 0, bad: 0, caught: 0, next: .3 });
+  Object.assign(G3, { on: true, boxes: [], spawned: 0, judged: 0, right: 0, bad: 0, caught: 0, wrong: 0, next: .3 });
   $('g3Go').disabled = true; $('g3Rej').disabled = false; $('g3Res').hidden = true;
 };
 $('g3Rej').onclick = g3Reject;
@@ -989,7 +994,7 @@ function drawG3() {
   x.restore(); FZ = 1;
 }
 function gamesUi() {
-  if (game === 'g3') { drawG3(); if (G3.on) set('g3Stat', `Коробка ${Math.min(G3.judged + 1, G3N)} из ${G3N} · скорость ${G3.speed.toFixed(0)} см/с · верно ${G3.right}`); }
+  if (game === 'g3') { drawG3(); if (G3.on) set('g3Stat', `Коробка ${Math.min(G3.judged + 1, G3N)} из ${G3N} · скорость ${G3.speed.toFixed(0)} см/с · поймано ${G3.caught} · зря ${G3.wrong}`); }
   else if (game === 'g2') drawG2();
   else if (game === 'g4') { drawG4(); if (G4.phase === 'man' || G4.phase === 'auto') set('g4Stat', `${G4.phase === 'man' ? 'Управляете вы' : 'Управляет автопилот'}: осталось ${Math.ceil(20 - G4.pt)} с · в зоне ${pct(G4.phase === 'man' ? G4.man : G4.auto)}% времени`); }
 }
